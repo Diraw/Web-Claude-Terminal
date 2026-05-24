@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Web Terminal - Login</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="login-container">
+    <div class="login-card">
+      <h1>Web Terminal</h1>
+
+      <!-- Step 1: Password -->
+      <div id="step1">
+        <p class="subtitle">Enter password to continue</p>
+        <form id="loginForm">
+          <input type="password" id="password" placeholder="Password" autocomplete="current-password" required autofocus>
+          <button type="submit">Login</button>
+          <p class="error-msg" id="loginError"></p>
+        </form>
+      </div>
+
+      <!-- Step 2: TOTP -->
+      <div id="step2" style="display:none;">
+        <p class="subtitle">Enter 2FA code from your authenticator app</p>
+        <form id="totpForm">
+          <input type="text" id="totpCode" placeholder="000000" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]*" maxlength="6" required autofocus
+            style="text-align:center;font-size:1.5rem;letter-spacing:0.5em;">
+          <button type="submit">Verify</button>
+          <p class="error-msg" id="totpError"></p>
+        </form>
+        <p style="text-align:center;margin-top:12px;">
+          <a href="#" id="useRecoveryBtn" style="color:var(--warning);font-size:0.85rem;">Use recovery code</a>
+        </p>
+        <p style="text-align:center;margin-top:8px;">
+          <a href="#" id="backBtn" style="color:var(--subtext);font-size:0.85rem;">Back to password</a>
+        </p>
+      </div>
+
+      <!-- Step 3: Recovery Code -->
+      <div id="step3" style="display:none;">
+        <p class="subtitle">Enter a recovery code from your saved codes</p>
+        <form id="recoveryForm">
+          <input type="text" id="recoveryCode" placeholder="XXXX-XXXX" autocomplete="off" autocapitalize="characters" maxlength="9" required autofocus
+            style="text-align:center;font-size:1.2rem;letter-spacing:0.2em;text-transform:uppercase;">
+          <button type="submit">Verify</button>
+          <p class="error-msg" id="recoveryError"></p>
+        </form>
+        <p style="text-align:center;margin-top:12px;">
+          <a href="#" id="backToTotpBtn" style="color:var(--subtext);font-size:0.85rem;">Back to authenticator code</a>
+        </p>
+      </div>
+    </div>
+  </div>
+  <script>
+    const step1 = document.getElementById('step1');
+    const step2 = document.getElementById('step2');
+    const step3 = document.getElementById('step3');
+    const loginError = document.getElementById('loginError');
+    const totpError = document.getElementById('totpError');
+    const recoveryError = document.getElementById('recoveryError');
+
+    // Step 1: Password
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const password = document.getElementById('password').value;
+      loginError.textContent = '';
+      try {
+        const res = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password })
+        });
+        const data = await res.json();
+        if (data.success) {
+          window.location.href = '/projects.html';
+        } else if (data.requiresTotp) {
+          step1.style.display = 'none';
+          step2.style.display = 'block';
+          document.getElementById('totpCode').focus();
+        } else {
+          loginError.textContent = data.error || 'Login failed';
+        }
+      } catch (err) {
+        loginError.textContent = 'Connection error';
+      }
+    });
+
+    // Step 2: TOTP
+    document.getElementById('totpForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const code = document.getElementById('totpCode').value.trim();
+      totpError.textContent = '';
+      try {
+        const res = await fetch('/api/totp/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code })
+        });
+        const data = await res.json();
+        if (data.success) {
+          window.location.href = '/projects.html';
+        } else {
+          totpError.textContent = data.error || 'Verification failed';
+        }
+      } catch (err) {
+        totpError.textContent = 'Connection error';
+      }
+    });
+
+    // Step 3: Recovery Code
+    document.getElementById('recoveryForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const code = document.getElementById('recoveryCode').value.trim();
+      recoveryError.textContent = '';
+      try {
+        const res = await fetch('/api/totp/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code })
+        });
+        const data = await res.json();
+        if (data.success) {
+          window.location.href = '/projects.html';
+        } else {
+          recoveryError.textContent = data.error || 'Verification failed';
+        }
+      } catch (err) {
+        recoveryError.textContent = 'Connection error';
+      }
+    });
+
+    // Use recovery code link
+    document.getElementById('useRecoveryBtn').addEventListener('click', (e) => {
+      e.preventDefault();
+      step2.style.display = 'none';
+      step3.style.display = 'block';
+      document.getElementById('recoveryCode').focus();
+    });
+
+    // Back to TOTP from recovery
+    document.getElementById('backToTotpBtn').addEventListener('click', (e) => {
+      e.preventDefault();
+      step3.style.display = 'none';
+      step2.style.display = 'block';
+      recoveryError.textContent = '';
+      document.getElementById('totpCode').focus();
+    });
+
+    // Back to password step
+    document.getElementById('backBtn').addEventListener('click', (e) => {
+      e.preventDefault();
+      step2.style.display = 'none';
+      step1.style.display = 'block';
+      totpError.textContent = '';
+      document.getElementById('password').focus();
+    });
+  </script>
+</body>
+</html>

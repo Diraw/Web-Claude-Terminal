@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Web Terminal - Projects</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="projects-container">
+    <header class="projects-header">
+      <h1>Select Project</h1>
+      <div class="header-actions">
+        <button class="btn-new" id="newBtn">+ New</button>
+        <button class="btn-logout" id="settingsBtn">Settings</button>
+        <button class="btn-logout" id="logoutBtn">Logout</button>
+      </div>
+    </header>
+    <!-- 2FA setup banner -->
+    <div class="totp-banner hidden" id="totpBanner">
+      <span>Two-factor authentication is not enabled.</span>
+      <button class="btn-setup-2fa" id="setup2faBtn">Setup 2FA</button>
+    </div>
+    <div class="project-list" id="projectList">
+      <p style="color:var(--subtext);text-align:center;padding:40px 0;">Loading...</p>
+    </div>
+  </div>
+
+  <!-- Create project modal -->
+  <div class="modal-backdrop hidden" id="createModal">
+    <div class="modal">
+      <h3>New Project</h3>
+      <input type="text" id="projectNameInput" placeholder="project-name" autofocus
+        style="width:100%;padding:12px 14px;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);color:var(--text);font-size:16px;outline:none;margin-bottom:12px;">
+      <p class="error-msg" id="createError"></p>
+      <div class="modal-actions">
+        <button class="btn-cancel" id="createCancel">Cancel</button>
+        <button class="btn-send" id="createSend">Create</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2FA setup modal -->
+  <div class="modal-backdrop hidden" id="totpModal">
+    <div class="modal">
+      <h3>Setup Two-Factor Authentication</h3>
+      <p style="color:var(--subtext);font-size:0.85rem;margin-bottom:16px;">Scan the QR code with Google Authenticator, then enter the 6-digit code to confirm.</p>
+      <div id="qrContainer" style="text-align:center;margin-bottom:16px;">
+        <p style="color:var(--subtext);">Loading...</p>
+      </div>
+      <div id="totpSetupConfirm" style="display:none;">
+        <input type="text" id="confirmCode" placeholder="000000" inputmode="numeric" pattern="[0-9]*" maxlength="6"
+          style="width:100%;padding:12px 14px;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);color:var(--text);font-size:1.5rem;text-align:center;letter-spacing:0.5em;outline:none;margin-bottom:12px;">
+        <p class="error-msg" id="totpSetupError"></p>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-cancel" id="totpCancel">Cancel</button>
+        <button class="btn-send" id="totpConfirm" style="display:none;">Confirm</button>
+      </div>
+    </div>
+  </div>
+  <script>
+    let activeSessions = [];
+
+    async function loadActiveSessions() {
+      try {
+        const res = await fetch('/api/active-sessions');
+        if (res.status === 200) {
+          const data = await res.json();
+          activeSessions = data.sessions || [];
+        }
+      } catch (e) { /* ignore */ }
+    }
+
+    function isActiveProject(projectPath) {
+      return activeSessions.some(s => s.projectPath === projectPath);
+    }
+
+    async function loadProjects() {
+      const list = document.getElementById('projectList');
+      try {
+        const [res] = await Promise.all([fetch('/api/projects'), loadActiveSessions()]);
+        if (res.status === 401) { window.location.href = '/login.html'; return; }
+        const projects = await res.json();
+        if (!projects.length) {
+          list.innerHTML = '<p style="color:var(--subtext);text-align:center;padding:40px 0;">No projects found</p>';
+          return;
+        }
+        list.innerHTML = projects.map(p => {
+          const date = p.lastModified ? new Date(p.lastModified).toLocaleDateString() : '';
+          const active = isActiveProject(p.path);
+          return `
+            <div class="project-card" data-path="${escHtml(p.path)}">
+              <div class="card-header">
+                <div class="name">${escHtml(p.name)}${active ? ' <span class="badge badge-active">Running</span>' : ''}</div>
+                ${p.deletable ? `<button class="btn-delete" data-path="${escHtml(p.path)}" data-name="${escHtml(p.name)}" title="Delete project">&times;</button>` : ''}
+              </div>
+              <div class="path">${escHtml(p.path)}</div>
+              <div class="meta">
+                ${p.isGit ? '<span class="badge badge-git">Git</span>' : ''}
+                ${p.deletable ? '<span class="badge badge-web">Web</span>' : ''}
+                ${date ? `<span class="badge badge-time">${date}</span>` : ''}
+                ${active ? '<span class="badge badge-active">Active</span>' : ''}
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        // Card click -> open terminal in new tab
+        list.querySelectorAll('.project-card').forEach(card => {
+          card.addEventListener('click', (e) => {
+            if (e.target.closest('.btn-delete')) return;
+            openTerminal(card.dataset.path);
+          });
+        });
+
+        // Delete buttons
+        list.querySelectorAll('.btn-delete').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            deleteProject(btn.dataset.path, btn.dataset.name);
+          });
+        });
+      } catch (err) {
+        list.innerHTML = '<p style="color:var(--error);text-align:center;padding:40px 0;">Failed to load projects</p>';
+      }
+    }
+
+    function openTerminal(projectPath) {
+      const encoded = encodeURIComponent(projectPath);
+      window.open(`/terminal.html?project=${encoded}`, '_blank');
+    }
+
+    async function deleteProject(projectPath, name) {
+      if (!confirm(`Delete project "${name}"?\n\nThis will permanently remove all files.`)) return;
+      try {
+        const res = await fetch('/api/delete-project', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ projectPath })
+        });
+        const data = await res.json();
+        if (data.success) {
+          loadProjects();
+        } else {
+          alert(data.error || 'Failed to delete');
+        }
+      } catch (err) {
+        alert('Connection error');
+      }
+    }
+
+    // --- Create project modal ---
+    const createModal = document.getElementById('createModal');
+    const nameInput = document.getElementById('projectNameInput');
+    const createError = document.getElementById('createError');
+
+    document.getElementById('newBtn').addEventListener('click', () => {
+      nameInput.value = '';
+      createError.textContent = '';
+      createModal.classList.remove('hidden');
+      nameInput.focus();
+    });
+
+    document.getElementById('createCancel').addEventListener('click', () => {
+      createModal.classList.add('hidden');
+    });
+
+    document.getElementById('createSend').addEventListener('click', createProject);
+    nameInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') createProject();
+    });
+
+    async function createProject() {
+      const name = nameInput.value.trim();
+      if (!name) { createError.textContent = 'Please enter a name'; return; }
+      createError.textContent = '';
+      try {
+        const res = await fetch('/api/create-project', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name })
+        });
+        const data = await res.json();
+        if (data.success) {
+          createModal.classList.add('hidden');
+          loadProjects();
+        } else {
+          createError.textContent = data.error || 'Failed to create';
+        }
+      } catch (err) {
+        createError.textContent = 'Connection error';
+      }
+    }
+
+    function escHtml(str) {
+      const d = document.createElement('div');
+      d.textContent = str;
+      return d.innerHTML;
+    }
+
+    document.getElementById('logoutBtn').addEventListener('click', async () => {
+      await fetch('/api/logout', { method: 'POST' });
+      window.location.href = '/login.html';
+    });
+
+    document.getElementById('settingsBtn').addEventListener('click', () => {
+      window.location.href = '/settings.html';
+    });
+
+    // --- 2FA setup ---
+    async function checkTotpStatus() {
+      try {
+        const res = await fetch('/api/totp/status');
+        if (res.status === 401) return;
+        const data = await res.json();
+        if (!data.enabled) {
+          document.getElementById('totpBanner').classList.remove('hidden');
+        }
+      } catch (e) { /* ignore */ }
+    }
+
+    document.getElementById('setup2faBtn').addEventListener('click', async () => {
+      const modal = document.getElementById('totpModal');
+      const qrContainer = document.getElementById('qrContainer');
+      const confirmSection = document.getElementById('totpSetupConfirm');
+      const confirmBtn = document.getElementById('totpConfirm');
+      document.getElementById('totpSetupError').textContent = '';
+      document.getElementById('confirmCode').value = '';
+      qrContainer.innerHTML = '<p style="color:var(--subtext);">Generating QR code...</p>';
+      confirmSection.style.display = 'none';
+      confirmBtn.style.display = 'none';
+      modal.classList.remove('hidden');
+
+      try {
+        const res = await fetch('/api/totp/setup', { method: 'POST' });
+        const data = await res.json();
+        if (data.qrDataUrl) {
+          qrContainer.innerHTML = `<img src="${data.qrDataUrl}" alt="QR Code" style="max-width:250px;width:100%;border-radius:8px;">`
+            + `<p style="color:var(--subtext);font-size:0.75rem;margin-top:8px;word-break:break-all;">Manual key: ${escHtml(data.secret)}</p>`;
+          confirmSection.style.display = 'block';
+          confirmBtn.style.display = 'inline-block';
+          document.getElementById('confirmCode').focus();
+        } else {
+          qrContainer.innerHTML = `<p style="color:var(--error);">${escHtml(data.error || 'Failed to generate QR code')}</p>`;
+        }
+      } catch (e) {
+        qrContainer.innerHTML = '<p style="color:var(--error);">Connection error</p>';
+      }
+    });
+
+    document.getElementById('totpCancel').addEventListener('click', () => {
+      document.getElementById('totpModal').classList.add('hidden');
+    });
+
+    document.getElementById('totpConfirm').addEventListener('click', confirmTotpSetup);
+    document.getElementById('confirmCode').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') confirmTotpSetup();
+    });
+
+    async function confirmTotpSetup() {
+      const code = document.getElementById('confirmCode').value.trim();
+      const errEl = document.getElementById('totpSetupError');
+      errEl.textContent = '';
+      if (!code || code.length !== 6) { errEl.textContent = 'Enter a 6-digit code'; return; }
+      try {
+        const res = await fetch('/api/totp/confirm', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code })
+        });
+        const data = await res.json();
+        if (data.success) {
+          document.getElementById('totpModal').classList.add('hidden');
+          document.getElementById('totpBanner').classList.add('hidden');
+          alert('2FA enabled successfully!');
+        } else {
+          errEl.textContent = data.error || 'Verification failed';
+        }
+      } catch (e) {
+        errEl.textContent = 'Connection error';
+      }
+    }
+
+    loadProjects();
+    checkTotpStatus();
+  </script>
+</body>
+</html>

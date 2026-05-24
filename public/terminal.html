@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Web Terminal</title>
+  <link rel="stylesheet" href="/vendor/xterm/css/xterm.css">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="terminal-page">
+    <!-- Header -->
+    <header class="terminal-header">
+      <div class="project-info">
+        <span class="name" id="projectName">Loading...</span>
+        <span class="path" id="projectPath"></span>
+      </div>
+      <button class="btn-switch" id="switchBtn">Switch</button>
+    </header>
+
+    <!-- Tabs -->
+    <div class="tab-bar">
+      <button class="tab-btn active" data-tab="claude">Claude</button>
+      <button class="tab-btn" data-tab="shell">Shell</button>
+    </div>
+
+    <!-- Terminal area -->
+    <div class="terminal-wrapper" id="terminalWrapper">
+      <div class="terminal-container active" id="term-claude"></div>
+      <div class="terminal-container" id="term-shell"></div>
+      <div class="status-overlay hidden" id="statusOverlay">
+        <span class="msg" id="statusMsg">Session exited</span>
+      </div>
+    </div>
+
+    <!-- Text input -->
+    <div class="input-bar">
+      <input type="text" id="cmdInput" placeholder="Type command..." autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button id="cmdSend">Send</button>
+    </div>
+
+    <!-- Mobile buttons -->
+    <div class="button-bar">
+      <button class="btn-key" data-action="paste">Paste</button>
+      <button class="btn-key" data-action="tab">Tab</button>
+      <button class="btn-key" data-action="enter">Enter</button>
+      <button class="btn-key" data-action="esc">Esc</button>
+      <button class="btn-key" data-action="ctrlc">Ctrl+C</button>
+      <button class="btn-key" data-action="up">↑</button>
+      <button class="btn-key" data-action="down">↓</button>
+      <button class="btn-key" data-action="left">←</button>
+      <button class="btn-key" data-action="right">→</button>
+      <button class="btn-key" data-action="pageUp">PgUp</button>
+      <button class="btn-key" data-action="pageDown">PgDn</button>
+      <button class="btn-key" data-action="scrollTop">Top</button>
+      <button class="btn-key" data-action="scrollBottom">Bottom</button>
+      <button class="btn-key wide" data-action="clear">Clear</button>
+      <button class="btn-key wide" data-action="copyOutput">Copy Out</button>
+      <button class="btn-key wide" data-action="copyInput">Copy In</button>
+    </div>
+  </div>
+
+  <!-- Paste modal (fallback) -->
+  <div class="modal-backdrop hidden" id="pasteModal">
+    <div class="modal">
+      <h3>Paste Text</h3>
+      <textarea id="pasteText" placeholder="Paste here..."></textarea>
+      <div class="modal-actions">
+        <button class="btn-cancel" id="pasteCancel">Cancel</button>
+        <button class="btn-send" id="pasteSend">Send</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <script src="/vendor/xterm/lib/xterm.js"></script>
+  <script src="/vendor/addon-fit/lib/addon-fit.js"></script>
+  <script src="/terminal.js"></script>
+</body>
+</html>
